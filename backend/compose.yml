@@ -1,0 +1,22 @@
+services:
+  tpq_db:
+    env_file:
+      - .env
+    container_name: gin-db
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=${database.default.database}
+      - POSTGRES_USER=${database.default.username}
+      - POSTGRES_PASSWORD=${database.default.password}
+    ports:
+      - "${database.default.port}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

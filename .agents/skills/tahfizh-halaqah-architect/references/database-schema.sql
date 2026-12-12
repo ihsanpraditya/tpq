@@ -26,38 +26,41 @@ CREATE INDEX idx_page_ayahs_surah ON quran_page_ayahs(surah_id, start_ayah, end_
 
 -- 3. Guru Pembimbing (Musyrif)
 CREATE TABLE teachers (
-    id BIGSERIAL PRIMARY KEY,
-    full_name VARCHAR(150) NOT NULL,
-    phone VARCHAR(30),
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    phone VARCHAR(20),
     email VARCHAR(150) UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
+    password VARCHAR(100) NOT NULL,
     is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 4. Kelompok Halaqah (Ideal 7 - 10 Siswa)
 CREATE TABLE halaqahs (
-    id BIGSERIAL PRIMARY KEY,
+    id SERIAL PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
-    teacher_id BIGINT NOT NULL REFERENCES teachers(id),
+    teacher_id INT NOT NULL REFERENCES teachers(id),
     academic_year VARCHAR(20) NOT NULL,
     min_daily_sabaq_pages DECIMAL(4,2) DEFAULT 1.00,
     max_capacity SMALLINT DEFAULT 10,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 5. Siswa / Santri
 CREATE TABLE students (
-    id BIGSERIAL PRIMARY KEY,
-    halaqah_id BIGINT NOT NULL REFERENCES halaqahs(id),
-    nis VARCHAR(50) UNIQUE NOT NULL,
-    full_name VARCHAR(150) NOT NULL,
+    id SERIAL PRIMARY KEY,
+    halaqah_id INT NOT NULL REFERENCES halaqahs(id),
+    nis VARCHAR(20) UNIQUE NOT NULL,
+    name VARCHAR(150) NOT NULL,
     current_juz SMALLINT DEFAULT 1,
     total_memorized_pages DECIMAL(6,2) DEFAULT 0.00,
     last_sabaq_surah_id SMALLINT REFERENCES quran_surahs(id),
     last_sabaq_ayah SMALLINT,
     status VARCHAR(20) DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'GRADUATED', 'INACTIVE')),
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE INDEX idx_students_halaqah ON students(halaqah_id);
@@ -74,13 +77,14 @@ CREATE TYPE tahfizh_grade AS ENUM (
     'MUMTAZ',
     'JAYYID_JIDDAN',
     'JAYYID',
-    'IADAH'
+    'MAQBUL',
+    'RASIB'
 );
 
 CREATE TABLE tahfizh_records (
     id BIGSERIAL PRIMARY KEY,
-    student_id BIGINT NOT NULL REFERENCES students(id),
-    teacher_id BIGINT NOT NULL REFERENCES teachers(id),
+    student_id INT NOT NULL REFERENCES students(id),
+    teacher_id INT NOT NULL REFERENCES teachers(id),
     recorded_date DATE NOT NULL DEFAULT CURRENT_DATE,
     category tahfizh_category NOT NULL,
 
@@ -97,7 +101,8 @@ CREATE TABLE tahfizh_records (
 
     grade tahfizh_grade NOT NULL,
     notes TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE INDEX idx_records_student_date ON tahfizh_records(student_id, recorded_date);

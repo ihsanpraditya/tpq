@@ -1,2 +1,3 @@
 *.zip
 to_share/
+.env

@@ -1,3 +1,4 @@
+name: tpq-local
 services:
   db:
     env_file:

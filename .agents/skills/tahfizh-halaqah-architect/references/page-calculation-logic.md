@@ -8,48 +8,103 @@ $$\text{Total Halaman} = \sum_{p = P_{\text{awal}}}^{P_{\text{akhir}}} \frac{\te
 
 ## Pseudocode / Implementasi Backend
 
-```python
-from decimal import Decimal, ROUND_HALF_UP
+```php
+<?php
 
-def calculate_pages(db_segments, start_surah: int, start_ayah: int, end_surah: int, end_ayah: int) -> dict:
-    """
-    db_segments: Seluruh baris dari tabel `quran_page_ayahs` yang berada di antara
-                 titik (start_surah, start_ayah) dan (end_surah, end_ayah), diurutkan per page_number.
-    """
-    # Kelompokkan segmen berdasarkan page_number
-    pages_map = {}
-    for seg in db_segments:
-        p = seg.page_number
-        if p not in pages_map:
-            pages_map[p] = {"total_ayahs_on_page": 0, "recited_ayahs_on_page": 0}
-        
-        # Hitung total ayat asli di halaman p (ambil dari seluruh segmen di halaman p)
-        pages_map[p]["total_ayahs_on_page"] += (seg.end_ayah - seg.start_ayah + 1)
-        
-        # Tentukan irisan (overlap) antara segmen halaman dengan input setoran siswa
-        recited_start = seg.start_ayah
-        recited_end = seg.end_ayah
-        
-        if seg.surah_id == start_surah and start_ayah > recited_start:
-            recited_start = start_ayah
-        if seg.surah_id == end_surah and end_ayah < recited_end:
-            recited_end = end_ayah
-            
-        if recited_end >= recited_start:
-            pages_map[p]["recited_ayahs_on_page"] += (recited_end - recited_start + 1)
+namespace App\Libraries;
 
-    total_pages = Decimal("0.00")
-    for p, counts in pages_map.items():
-        if counts["total_ayahs_on_page"] > 0:
-            ratio = Decimal(counts["recited_ayahs_on_page"]) / Decimal(counts["total_ayahs_on_page"])
-            total_pages += ratio
+class QuranPageCalculator
+{
+    /**
+     * @param array $dbSegments Seluruh baris dari tabel quran_page_ayahs
+     *                          di antara titik start dan end, urut per page_number.
+     *                          Format tiap baris: object/array dengan
+     *                          page_number, surah_id, start_ayah, end_ayah
+     */
+    public function calculatePages(array $dbSegments, int $startSurah, int $startAyah, int $endSurah, int $endAyah): array
+    {
+        $pagesMap = [];
 
-    final_page_count = total_pages.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    page_numbers = sorted(pages_map.keys())
+        foreach ($dbSegments as $seg) {
+            // Support object (dari Model returnType object) atau array
+            $p          = (int) (is_array($seg) ? $seg['page_number'] : $seg->page_number);
+            $surahId    = (int) (is_array($seg) ? $seg['surah_id'] : $seg->surah_id);
+            $segStart   = (int) (is_array($seg) ? $seg['start_ayah'] : $seg->start_ayah);
+            $segEnd     = (int) (is_array($seg) ? $seg['end_ayah'] : $seg->end_ayah);
 
-    return {
-        "start_page": page_numbers[0],
-        "end_page": page_numbers[-1],
-        "page_count": final_page_count,
-        "meets_minimum_sabaq": final_page_count >= Decimal("1.00")
+            if (!isset($pagesMap[$p])) {
+                $pagesMap[$p] = [
+                    'total_ayahs_on_page'   => 0,
+                    'recited_ayahs_on_page' => 0,
+                ];
+            }
+
+            // Hitung total ayat asli di halaman p
+            $pagesMap[$p]['total_ayahs_on_page'] += ($segEnd - $segStart + 1);
+
+            // Tentukan irisan (overlap)
+            $recitedStart = $segStart;
+            $recitedEnd   = $segEnd;
+
+            if ($surahId === $startSurah && $startAyah > $recitedStart) {
+                $recitedStart = $startAyah;
+            }
+            if ($surahId === $endSurah && $endAyah < $recitedEnd) {
+                $recitedEnd = $endAyah;
+            }
+
+            if ($recitedEnd >= $recitedStart) {
+                $pagesMap[$p]['recited_ayahs_on_page'] += ($recitedEnd - $recitedStart + 1);
+            }
+        }
+
+        if (empty($pagesMap)) {
+            return [
+                'start_page'         => null,
+                'end_page'           => null,
+                'page_count'         => '0.00',
+                'meets_minimum_sabaq' => false,
+            ];
+        }
+
+        // total_pages = sum(recited / total) per halaman, pakai BCMath skala 10
+        $totalPages = '0';
+        foreach ($pagesMap as $counts) {
+            if ($counts['total_ayahs_on_page'] > 0) {
+                $ratio = bcdiv(
+                    (string) $counts['recited_ayahs_on_page'],
+                    (string) $counts['total_ayahs_on_page'],
+                    10
+                );
+                $totalPages = bcadd($totalPages, $ratio, 10);
+            }
+        }
+
+        // quantize 0.01 ROUND_HALF_UP
+        $finalPageCount = $this->roundHalfUp($totalPages, 2);
+
+        $pageNumbers = array_keys($pagesMap);
+        sort($pageNumbers);
+
+        return [
+            'start_page'          => $pageNumbers[0],
+            'end_page'            => $pageNumbers[count($pageNumbers) - 1],
+            'page_count'          => $finalPageCount, // string "1.25" biar presisi, cast ke float kalau perlu
+            'meets_minimum_sabaq' => bccomp($finalPageCount, '1.00', 2) >= 0,
+        ];
     }
+
+    private function roundHalfUp(string $number, int $precision = 2): string
+    {
+        // Trik ROUND_HALF_UP untuk angka positif: tambah 0.005 lalu truncate
+        $factor = bcpow('10', (string) $precision, 0); // 100
+        $half   = bcdiv('0.5', $factor, $precision + 2); // 0.0050
+        $added  = bcadd($number, $half, $precision + 2);
+        
+        // Truncate ke precision
+        $truncated = bcadd($added, '0', $precision);
+        
+        return number_format((float) $truncated, $precision, '.', '');
+    }
+}
+```

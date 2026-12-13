@@ -1,12 +1,21 @@
 <?php
+
 namespace App\Models;
+
 use CodeIgniter\Model;
 
-class QuranPageAyahModel extends Model
+/**
+ * Model untuk tabel pemetaan ayat Al-Qur'an per halaman mushaf (quran_page_ayahs).
+ */
+class QuranAyahPageModel extends Model
 {
-    protected $table = 'quran_page_ayahs';
-    protected $allowedFields = ['page_number','juz_number','surah_id','start_ayah','end_ayah'];
+    protected $table         = 'quran_page_ayahs';
+    protected $allowedFields = ['page_number', 'juz_number', 'surah_id', 'start_ayah', 'end_ayah'];
 
+    /**
+     * Mengambil seluruh segmen ayat pada rentang halaman yang dilewati setoran,
+     * termasuk surat lain di halaman yang sama agar total ayat per halaman akurat.
+     */
     public function getSegmentsBetween(int $startSurah, int $startAyah, int $endSurah, int $endAyah): array
     {
         // 1. Cari page_number dari titik awal
@@ -25,15 +34,16 @@ class QuranPageAyahModel extends Model
             ->where('end_ayah >=', $endAyah)
             ->get()->getRow()?->page_number;
 
-        if (!$startPage || !$endPage) {
-            return []; // surah/ayat gak valid
+        if (!$startPage || !$endPage || (int) $startPage > (int) $endPage) {
+            return []; // Surah/ayat tidak valid atau rentang terbalik
         }
 
         // 3. Ambil SEMUA segmen di halaman-halaman itu, bukan cuma yang overlap
         return $this->where('page_number >=', $startPage)
-                    ->where('page_number <=', $endPage)
-                    ->orderBy('page_number', 'ASC')
-                    ->orderBy('surah_id', 'ASC')
-                    ->findAll();
+            ->where('page_number <=', $endPage)
+            ->orderBy('page_number', 'ASC')
+            ->orderBy('surah_id', 'ASC')
+            ->orderBy('start_ayah', 'ASC')
+            ->findAll();
     }
 }
